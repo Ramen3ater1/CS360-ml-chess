@@ -1,0 +1,4 @@
+train_on,median_elo,val_Classical_MAE,val_Blitz_MAE,test_Classical_MAE,test_Blitz_MAE
+Classical,1700.0,185.9,220.7,190.1,217.7
+Blitz,1738.0,188.7,216.9,192.6,215.6
+Both,1718.0,186.6,218.4,190.7,216.2

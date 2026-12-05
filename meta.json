@@ -1,0 +1,79 @@
+{
+  "seed": 42,
+  "config": {
+    "N_PER_CONTROL": {
+      "Classical": 100000,
+      "Blitz": 100000
+    },
+    "MIN_PLY": 10,
+    "MAX_PLY": 100,
+    "VAL_FRAC": 0.1,
+    "TEST_FRAC": 0.1,
+    "MIN_TOKEN_FREQ": 5,
+    "STRICT_PLAYER_SPLIT": true,
+    "DROP_TERMINATIONS": [
+      "Abandoned",
+      "Rules infraction"
+    ]
+  },
+  "rows_read": 6256184,
+  "eligible_after_filters": {
+    "Blitz": 2775540,
+    "Classical": 1642775
+  },
+  "duplicates_dropped": 0,
+  "sampled": {
+    "Blitz": 100000,
+    "Classical": 100000
+  },
+  "leak_mode": "flag",
+  "val_test_games_sharing_player_with_train": 39479,
+  "split_counts": {
+    "test": {
+      "Blitz": 9909,
+      "Classical": 9962
+    },
+    "train": {
+      "Blitz": 80115,
+      "Classical": 79864
+    },
+    "val": {
+      "Blitz": 9976,
+      "Classical": 10174
+    }
+  },
+  "vocab_size": 4375,
+  "unk_rate": {
+    "train": 0.00043276173856477746,
+    "val": 0.0004871741732731609,
+    "test": 0.0005023319765942986
+  },
+  "baseline": [
+    {
+      "train_on": "Classical",
+      "median_elo": 1700.0,
+      "val_Classical_MAE": 185.9,
+      "val_Blitz_MAE": 220.7,
+      "test_Classical_MAE": 190.1,
+      "test_Blitz_MAE": 217.7
+    },
+    {
+      "train_on": "Blitz",
+      "median_elo": 1738.0,
+      "val_Classical_MAE": 188.7,
+      "val_Blitz_MAE": 216.9,
+      "test_Classical_MAE": 192.6,
+      "test_Blitz_MAE": 215.6
+    },
+    {
+      "train_on": "Both",
+      "median_elo": 1718.0,
+      "val_Classical_MAE": 186.6,
+      "val_Blitz_MAE": 218.4,
+      "test_Classical_MAE": 190.7,
+      "test_Blitz_MAE": 216.2
+    }
+  ],
+  "created": "2026-12-05 05:00",
+  "source": "https://www.kaggle.com/datasets/arevel/chess-games (chess_games.csv)"
+}
