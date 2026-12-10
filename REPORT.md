@@ -7,6 +7,10 @@ This project can be replicated through the instructions given in the notebook `D
 
 Our project was largely motivated by the intriguing structure of chess, where the nature of its moves (how each move ripples through and affects all of the following) makes the analysis of games a perfect target for machine learning. After seeing humans try to guess the Elo (rating) of a player by analyzing the moves of a game, we wanted to see whether a machine could perform well at this task by only using an inputted move sequence. 
 
+## Division of labor
+
+We worked together to brainstorm the framework of our project and plan out the process and presentation. As for individual work, Shaun completed the data cleaning, splitting, and masking, Amir was the engine behind most of our model implementation (with some help from Sam and Shaun), and Sam largely compiled the slideshow and report.
+
 ## Assumptions
 
 We entered this project with a few base assumptions:
