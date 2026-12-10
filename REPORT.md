@@ -1,11 +1,11 @@
 # Machine Learning Project 2: Guess the Elo
 Shaun Jin, Amir Mohammed, Sam Cohen
 
-This project can be replicated through the instructions given in the file `Data_pipeline.ipynb`
+This project can be replicated through the instructions given in the notebook `Data_pipeline.ipynb`.
 
 ## Intro
 
-Our project was largely motivated by the intriguing structure of chess, where the nature of its moves (how each move ripples through and affects all of the following) makes the analysis of games a perfect target for machine learning. After seeing humans try to guess the Elo (player rating) by analyzing the moves of a game, we wanted to see whether a machine could perform well with this task. 
+Our project was largely motivated by the intriguing structure of chess, where the nature of its moves (how each move ripples through and affects all of the following) makes the analysis of games a perfect target for machine learning. After seeing humans try to guess the Elo (rating) of a player by analyzing the moves of a game, we wanted to see whether a machine could perform well at this task by only using an inputted move sequence. 
 
 ## Assumptions
 
@@ -32,9 +32,9 @@ Here is a sample of what our data looked like:
 
 ### Data selection and tidying
 
-We then selected ~100,000 games of Classical and ~100,000 games of Blitz using a random seed; we hoped to if the time constraints of blitz made players move truer to their Elo (without the help of structured openings). Following this, we split train/val/test **by player** (grouped by White), purged val/test games whose players appear in train, and stripped rating + identity headers. Additionally, we capped our games at 100 half-moves to filter out endgame slog of repeated moves near stalemate, which keeps around 83-85% of games.
+We then selected ~100,000 games of Classical and ~100,000 games of Blitz using a random seed; we hoped to test if the time constraints of blitz made players move truer to their Elo (without the help of structured openings). Following this, we split train/val/test **by player** (grouped by White), purged val/test games whose players appear in train, and stripped rating + identity headers. Additionally, we capped our games at 100 half-moves to filter out endgame slog of repeated moves near stalemate, which keeps around 83-85% of games.
 
-At this part, we ran into a problem with data leakage; there is a limited pool of users who make up the large majority of this game: if one is to show up as white in the training, they almost surely show up as black for some game in the test. To solve this, we created a mask to rein in our sampling, defaulting to "unseen" until a player appears in the training set. Once this player is flagged as seen, they can be separated out for our sampling in the validation/test set (dropping them altogether would wipe out our test set).
+At this part, we ran into a problem with data leakage; there is a limited pool of users who make up the large majority of this game: if one is to show up as white in the training, they almost surely show up as black for some game in the test. To solve this, we created a mask to rein in our sampling, defaulting to "unseen" until a player appears in the training set. Once this player is flagged as seen, they can be separated out for our MAE calculations in the validation/test set (dropping them altogether would wipe out our test set).
 
 In order to make the standard algebraic notation (SAN) of chess easily processable for our neural net, we tokenized moves into integer sequences and shared vocab for both time controls.
 
@@ -54,6 +54,7 @@ In order to make the standard algebraic notation (SAN) of chess easily processab
 
 ## Results
 
+### Baseline
 As our baseline, we took the mean average error (MAE) gathered by comparing any input to the median Elo of our dataset (outputted to baseline_median.csv). In our case, this is preferable to mean squared error due to its interpretability with respect to actual Elo points; a residual of 100 Elo^2 is harder to comprehend than 10 Elo.
 
 
@@ -63,11 +64,27 @@ As our baseline, we took the mean average error (MAE) gathered by comparing any 
 | Blitz | 1738.0 | 188.7 | 216.9 | 192.6 | 215.6 |
 | Both | 1718.0 | 186.6 | 218.4 | 190.7 | 216.2 |
 
+### Our model
+
 
 ## Conclusion
 
 
+
 ## Limitations
+
+1. The instability of Elo (especially over small samples)
+We recommend that this system be used for a larger set of games, as the game-to-game variance in appeared Elo score is strong enough to disrupt a lot of the signal that would be present. This can even be seen in Chess.com's estimated match ratings (where I (1000 Elo) have played poorly enough to get 200 Elo match ratings before). These differences just do not stabilize quickly enough for one game to be especially useful in estiamting actual Elo, but instead may provide some utility at showing how well a player did in a specific game.
+
+2. Data leakage
+The limited pool of players makes it impossible to avoid players appearing in both training/validation/test, so we combat this by testing MAE only on unseen players, as to prevent this bias from coming through.
+
+
+4. Dependence on opponent skill
+The possible move sequences for a player are largely shaped by the inputs of the opponent, where a lower rated player's blunders may lead to obvious moves that wouldn't be needed at a high level. This can be solved by filtering the data by difference in Elo as to prevent gaps too wide from appearing in the data.
+
+5. Our model does not take in move-by-move analysis
+The results would be stronger if we inputted board state and centipawn analysis (as from Stockfish) alongside our move inputs, but this felt incorrect as it would involve using others' neural networks to supplant our information. The question we were hoping to answer involved taking a singular neural network to guess based on the moves alone.
 
 
 
