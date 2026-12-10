@@ -23,7 +23,7 @@ We entered this project with a few base assumptions:
 ## Dataset and cleaning
 
 ### Dataset (input and output)
-We downloaded a set of 6.2 million games from `arevel/chess-games` on Kaggle, which includes Elo, rating difference, opening, the moveset and more; however, our purposes only included inputting the moves as our features and targeting the Elo.
+We downloaded a set of 6.2 million games from `arevel/chess-games` on Kaggle, which includes Elo, rating difference, opening, the moveset and more; however, our purposes only included inputting the moves as our features and targeting the Elo. Initially, we hoped to work with each player's individual Elo, but as we continued down this path, we realized that this shrank our sample of moves and created additional complications with regard to the interplay between a player and their opponents' moves. As such, we decided to work with the average Elo of the two players, for LiChess skill-based matchmaking would leave these values relatively close and simplify our model by training toward a singular target.
 
 Here is a sample of what our data looked like:
 
