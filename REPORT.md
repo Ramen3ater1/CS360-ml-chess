@@ -45,15 +45,17 @@ In order to make the standard algebraic notation (SAN) of chess easily processab
 
 ## Architecture of our neural network
 
+### Training
 
-### Models
+We did some good fiddling with the configurations of the neural network, as well as the batch size and learning rate. In the end, we settled upon a batch size of 256 and a learning rate of η $\eta = 0.0001$.
+
+```mermaid
+flowchart LR
+    In([Input: 100]) --> L1[Linear<br/>100 → 240] --> R1((ReLU)) --> L2[Linear<br/>240 → 120] --> R2((ReLU)) --> L3[Linear<br/>120 → 60] --> R3((ReLU)) --> L4[Linear<br/>60 → 10] --> R4((ReLU)) --> L5[Linear<br/>10 → 2] --> Out([Output: 2])
+```
 
 
-## Training
-
-
-
-## Validation
+### Validation
 
 
 ## Results
