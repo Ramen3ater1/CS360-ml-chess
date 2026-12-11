@@ -50,8 +50,23 @@ In order to make the standard algebraic notation (SAN) of chess easily processab
 We did some good fiddling with the configurations of the neural network, as well as the batch size and learning rate. In the end, we settled upon a batch size of 256 and a learning rate of η $\eta = 0.0001$.
 
 ```mermaid
-flowchart LR
-    In([Input: 100]) --> L1[Linear<br/>100 → 240] --> R1((ReLU)) --> L2[Linear<br/>240 → 120] --> R2((ReLU)) --> L3[Linear<br/>120 → 60] --> R3((ReLU)) --> L4[Linear<br/>60 → 10] --> R4((ReLU)) --> L5[Linear<br/>10 → 2] --> Out([Output: 2])
+flowchart TD
+    subgraph Stage1["1. Input & Embedding"]
+        direction LR
+        In(["Input<br/>(Batch, MAX_PLY)"]) --> Emb["nn.Embedding<br/>(VOCAB_SIZE, EMBED_DIM)"] --> Flat["nn.Flatten<br/>(MAX_PLY * EMBED_DIM)"]
+    end
+
+    subgraph Stage2["2. Hidden Layers (Feature Extraction)"]
+        direction LR
+        L1["Linear(MAX_PLY*EMBED_DIM → 160)<br/>+ ReLU"] --> L2["Linear(160 → 80)<br/>+ ReLU"] --> L3["Linear(80 → 40)<br/>+ ReLU"]
+    end
+
+    subgraph Stage3["3. Output Head"]
+        direction LR
+        L4["Linear(40 → 10)<br/>+ ReLU"] --> L5["Linear(10 → 1)"] --> Out(["Output<br/>Elo)"])
+    end
+
+    Stage1 --> Stage2 --> Stage3
 ```
 
 
