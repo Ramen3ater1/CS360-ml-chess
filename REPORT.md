@@ -9,7 +9,7 @@ Our project was largely motivated by the intriguing structure of chess, where th
 
 ## Division of labor
 
-We worked together to brainstorm the framework of our project and plan out the process and presentation. As for individual work, Shaun completed the data cleaning, splitting, and masking, Amir was the engine behind most of our model implementation (with some help from Sam and Shaun), and Sam largely compiled the slideshow and report.
+We worked together to brainstorm the framework of our project and plan out the process and presentation. As for individual work, Shaun completed the data cleaning, splitting, and masking, Amir implemented the foundation for our model from which we built upon (Sam helped with the unseen mask + training on multiple datasets while Shaun helped with data shuffling/standardization + early stopping), and Sam largely compiled the slideshow and report.
 
 ## Assumptions
 
@@ -23,7 +23,27 @@ We entered this project with a few base assumptions:
 ## Dataset and cleaning
 
 ### Dataset (input and output)
-We downloaded a set of 6.2 million games from `arevel/chess-games` on Kaggle, which includes Elo, rating difference, opening, the moveset and more; however, our purposes only included inputting the moves as our features and targeting the Elo. Initially, we hoped to work with each player's individual Elo, but as we continued down this path, we realized that this shrank our sample of moves and created additional complications with regard to the interplay between a player and their opponents' moves. As such, we decided to work with the average Elo of the two players, for LiChess skill-based matchmaking would leave these values relatively close and simplify our model by training toward a singular target.
+We downloaded a set of 6.2 million games from `arevel/chess-games` on Kaggle, which includes Elo, rating difference, opening, the moveset and more; however, our purposes only included inputting the moves as our features and targeting the average Elo. 
+
+| Feature | Description | Example | Used as |
+|---|---|---|---|
+| `Event` | Game type / event name from the Lichess game header | `Blitz tournament` | Filter (time-control category) |
+| `White` | Username of the player with the white pieces | `magnus_fan99` | Player-grouped split only (never a model input) |
+| `Black` | Username of the player with the black pieces | `knightrider` | Player-grouped split only (never a model input) |
+| `Result` | Game outcome: `1-0` white wins, `0-1` black wins, `1/2-1/2` draw | `1-0` | Dropped |
+| `UTCDate` | Date the game was played (UTC) | `2016.06.30` | De-duplication only |
+| `UTCTime` | Time the game started (UTC) | `22:00:01` | De-duplication only |
+| `WhiteElo` | White's rating before the game | `1901` | **Target** |
+| `BlackElo` | Black's rating before the game | `1896` | **Target** |
+| `WhiteRatingDiff` | White's rating change after the game | `+11` | Dropped (leaks the target) |
+| `BlackRatingDiff` | Black's rating change after the game | `-11` | Dropped (leaks the target) |
+| `ECO` | Encyclopaedia of Chess Openings code for the opening | `C00` | Dropped (derivable from moves) |
+| `Opening` | Name of the opening | `French Defense: Normal Variation` | Dropped (derivable from moves) |
+| `TimeControl` | Base time in seconds + increment per move in seconds | `300+0` (5 min, no increment) | Not a model input |
+| `Termination` | How the game ended | `Normal`, `Time forfeit`, `Abandoned`, `Rules infraction` | Filter (drop `Abandoned`, `Rules infraction`) |
+| `AN` | Full move list in algebraic notation, may include engine eval/clock comments | `1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 1-0` | **Only model input** (after cleaning → `e4 e5 Nf3 Nc6 Bb5 a6`) |
+
+Initially, we hoped to work with each player's individual Elo, but as we continued down this path, we realized that this shrank our sample of moves and created additional complications with regard to the interplay between a player and their opponents' moves. As such, we decided to work with the average Elo of the two players, for LiChess skill-based matchmaking would leave these values relatively close and simplify our model by training toward a singular target.
 
 Here is a sample of what our data looked like:
 
@@ -40,7 +60,27 @@ We then selected ~100,000 games of Classical and ~100,000 games of Blitz using a
 
 At this part, we ran into a problem with data leakage; there is a limited pool of users who make up the large majority of this game: if one is to show up as white in the training, they almost surely show up as black for some game in the test. To solve this, we created a mask to rein in our sampling, defaulting to "unseen" until a player appears in the training set. Once this player is flagged as seen, they can be separated out for our MAE calculations in the validation/test set (dropping them altogether would wipe out our test set).
 
+```
+train_players = set(tr.White) | set(tr.Black)
+kept['white_seen'] = (kept.split != 'train') & kept.White.isin(train_players)
+kept['black_seen'] = (kept.split != 'train') & kept.Black.isin(train_players)
+leak = kept.white_seen | kept.black_seen
+n_eval = int((kept.split != 'train').sum())
+keep_frac = 1 - leak.sum() / max(n_eval, 1)
+```
+
 In order to make the standard algebraic notation (SAN) of chess easily processable for our neural net, we tokenized moves into integer sequences and shared vocab for both time controls.
+
+```
+def encode(moves):
+    X = np.zeros((len(moves), MAX_PLY), dtype=np.int32)
+    L = np.zeros(len(moves), dtype=np.int32)
+    for i, m in enumerate(moves):
+        ids = [stoi.get(t, UNK) for t in m.split()[:MAX_PLY]]
+        X[i, :len(ids)] = ids
+        L[i] = len(ids)
+    return X, L
+```
 
 
 ## Architecture of our neural network
@@ -48,6 +88,15 @@ In order to make the standard algebraic notation (SAN) of chess easily processab
 ### Training
 
 We did some good fiddling with the configurations of the neural network, as well as the batch size and learning rate. In the end, we settled upon a batch size of 256 and a learning rate of $\eta = 0.0001$, along with the linear neural network below.
+
+-----
+
+**Model.** Each game is the sequence of its first 100 half-moves, with every move
+(in SAN) mapped to an integer token. An embedding layer turns each token into a
+32-dimensional vector, and the 100 vectors are flattened into a single
+3,200-dimensional input. A multilayer perceptron (3200 → 160 → 80 → 40 → 10 → 1,
+with ReLU activations) maps this input to one number: the predicted average Elo
+of the two players.
 
 ```mermaid
 flowchart TD
@@ -69,10 +118,74 @@ flowchart TD
     Stage1 --> Stage2 --> Stage3
 ```
 
+-----
+
+**Target standardization.** The network is trained to predict z = (y − μ) / σ,
+and its outputs are converted back with ŷ = z·σ + μ before any evaluation. With
+an L1 loss, the loss in z-units is the loss in Elo divided by the constant σ, so
+the best predictor is the same; only the starting point of training changes.
+
+```
+def predict(model, loader, mu, sd):
+  model.eval()
+  preds, targets, unseens = [], [], []
+  for X_batch, lengths, y_batch, control, unseen in loader:
+      z_pred = model(X_batch.to(device)).cpu() # pred in gpu then sent to cpu for numpy processing
+      preds.append(z_pred * sd + mu)
+      targets.append(y_batch)
+      unseens.append(unseen)
+
+  return (torch.cat(preds).squeeze(1).numpy(),
+        torch.cat(targets).squeeze(1).numpy(),
+        torch.cat(unseens).numpy())
+```
+
+----
+
+**Optimization.** We minimize the L1 (mean absolute error) loss with Adam
+(learning rate 10⁻³, batch size 256) for 30 epochs, and the training set is
+shuffled every epoch. We train on L1 because it matches our evaluation metric
+(MAE) and is less sensitive to outlier ratings than squared error.
+
+```
+  optimizer = optim.AdamW(model.parameters(), lr, weight_decay=1e-2)
+```
+
 
 ### Validation
 
-<img width="573" height="455" alt="image" src="https://github.com/user-attachments/assets/a32d2139-5c3e-4a36-b14e-62e3831666fd" />
+**Model selection.** After each epoch we compute the MAE on the full validation
+set and keep a copy of the weights from the best epoch. When training ends, these
+best weights are restored and the validation set is evaluated again with them, so
+the reported validation numbers come from the selected model and not from the
+last epoch. We select on the full validation set rather than on games where
+neither player appears in training.
+
+```
+mae = np.abs(pred - target)[mask].mean()
+history.append(mae)
+if mae < best_mae:
+    best_mae = mae
+    best_weights = copy.deepcopy(model.state_dict())
+```
+
+-------
+
+**Evaluation.** For each model we report two validation MAEs: one on all games,
+and one on the subset of games where neither player appears in the training set.
+The second number shows how the model does on new players, but it is noisy and covers mostly low-activity
+players. The test set is not used during training or model selection; it is
+evaluated once, at the end, and compared against the median-rating baseline
+computed on the same target (average Elo) and the same games.
+
+We train three models with this procedure: one on both time controls, one on
+Classical only, and one on Blitz only. Each keeps its own μ and σ.
+
+```
+model_both, mu_both, sd_both = EloGuesser(create_model(), train_ds, train_dl, val_dl)
+model_classical, mu_c, sd_c = EloGuesser(create_model(), train_ds_c, train_dl_c, val_dl_c)
+model_blitz, mu_b, sd_b = EloGuesser(create_model(), train_ds_b, train_dl_b, val_dl_b)
+```
 
 
 ## Results
