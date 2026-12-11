@@ -47,7 +47,7 @@ In order to make the standard algebraic notation (SAN) of chess easily processab
 
 ### Training
 
-We did some good fiddling with the configurations of the neural network, as well as the batch size and learning rate. In the end, we settled upon a batch size of 256 and a learning rate of η $\eta = 0.0001$.
+We did some good fiddling with the configurations of the neural network, as well as the batch size and learning rate. In the end, we settled upon a batch size of 256 and a learning rate of $\eta = 0.0001$, along with the linear neural network below.
 
 ```mermaid
 flowchart TD
@@ -72,8 +72,11 @@ flowchart TD
 
 ### Validation
 
+<img width="573" height="455" alt="image" src="https://github.com/user-attachments/assets/a32d2139-5c3e-4a36-b14e-62e3831666fd" />
+
 
 ## Results
+
 
 ### Baseline
 As our baseline, we took the mean average error (MAE) gathered by comparing any input to the median Elo of our dataset (outputted to baseline_median.csv). In our case, this is preferable to mean squared error due to its interpretability with respect to actual Elo points; a residual of 100 Elo^2 is harder to comprehend than 10 Elo.
