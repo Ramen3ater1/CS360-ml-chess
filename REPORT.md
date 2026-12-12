@@ -9,7 +9,7 @@ Our project was largely motivated by the intriguing structure of chess, where th
 
 ## Division of labor
 
-We worked together to brainstorm the framework of our project and plan out the process and presentation. As for individual work, Shaun completed the data cleaning, splitting, and masking, Amir implemented the foundation for our model from which we built upon (Sam helped with the unseen mask + training on multiple datasets while Shaun helped with data shuffling/standardization + early stopping), and Sam largely compiled the slideshow and report.
+We worked together to brainstorm the framework of our project and plan out the process and presentation. As for individual work, Shaun completed the data cleaning, splitting, and masking, Amir implemented the foundation for our model from which we built upon (Sam helped with the unseen mask + training on multiple datasets while Shaun helped with data shuffling/standardization), and Sam largely compiled the slideshow and report. Shaun additionally constructed the CNN.
 
 ## Assumptions
 
@@ -83,40 +83,11 @@ def encode(moves):
 ```
 
 
-## Architecture of our neural network
+## Creation of our neural network
 
 ### Training
 
-We did some good fiddling with the configurations of the neural network, as well as the batch size and learning rate. In the end, we settled upon a batch size of 256 and a learning rate of $\eta = 0.0001$, along with the linear neural network below.
-
------
-
-**Model.** Each game is the sequence of its first 100 half-moves, with every move
-(in SAN) mapped to an integer token. An embedding layer turns each token into a
-32-dimensional vector, and the 100 vectors are flattened into a single
-3,200-dimensional input. A multilayer perceptron (3200 → 160 → 80 → 40 → 10 → 1,
-with ReLU activations) maps this input to one number: the predicted average Elo
-of the two players.
-
-```mermaid
-flowchart TD
-    subgraph Stage1["1. Input & Embedding"]
-        direction LR
-        In(["Input<br/>(Batch, MAX_PLY)"]) --> Emb["nn.Embedding<br/>(VOCAB_SIZE, EMBED_DIM)"] --> Flat["nn.Flatten<br/>(MAX_PLY * EMBED_DIM)"]
-    end
-
-    subgraph Stage2["2. Hidden Layers (Feature Extraction)"]
-        direction LR
-        L1["Linear(MAX_PLY*EMBED_DIM → 160)<br/>+ ReLU"] --> L2["Linear(160 → 80)<br/>+ ReLU"] --> L3["Linear(80 → 40)<br/>+ ReLU"]
-    end
-
-    subgraph Stage3["3. Output Head"]
-        direction LR
-        L4["Linear(40 → 10)<br/>+ ReLU"] --> L5["Linear(10 → 1)"] --> Out(["Output<br/>Elo)"])
-    end
-
-    Stage1 --> Stage2 --> Stage3
-```
+We did some good fiddling with the configurations of the neural network, as well as the batch size and learning rate. In the end, we settled upon a batch size of 256 and a learning rate of $\eta = 0.0001$. In the end, we had two different configurations, one MLP and one CNN.
 
 -----
 
@@ -145,12 +116,13 @@ def predict(model, loader, mu, sd):
 **Optimization.** We minimize the L1 (mean absolute error) loss with Adam
 (learning rate 10⁻³, batch size 256) for 30 epochs, and the training set is
 shuffled every epoch. We train on L1 because it matches our evaluation metric
-(MAE) and is less sensitive to outlier ratings than squared error.
+(MAE) and is less sensitive to outlier ratings than squared error. 
 
 ```
   optimizer = optim.AdamW(model.parameters(), lr, weight_decay=1e-2)
 ```
 
+-----
 
 ### Validation
 
@@ -187,26 +159,119 @@ model_classical, mu_c, sd_c = EloGuesser(create_model(), train_ds_c, train_dl_c,
 model_blitz, mu_b, sd_b = EloGuesser(create_model(), train_ds_b, train_dl_b, val_dl_b)
 ```
 
+## Model architecture
+
+-----
+
+### MLP
+
+**Model.** Each game is the sequence of its first 100 half-moves, with every move
+(in SAN) mapped to an integer token. An embedding layer turns each token into a
+32-dimensional vector, and the 100 vectors are flattened into a single
+3,200-dimensional input. A multilayer perceptron (3200 → 160 → 80 → 40 → 10 → 1,
+with ReLU activations) maps this input to one number: the predicted average Elo
+of the two players.
+
+```mermaid
+flowchart TD
+    subgraph Stage1["1. Input & Embedding"]
+        direction LR
+        In(["Input<br/>(Batch, MAX_PLY)"]) --> Emb["nn.Embedding<br/>(VOCAB_SIZE, EMBED_DIM)"] --> Flat["nn.Flatten<br/>(MAX_PLY * EMBED_DIM)"]
+    end
+
+    subgraph Stage2["2. Hidden Layers (Feature Extraction)"]
+        direction LR
+        L1["Linear(MAX_PLY*EMBED_DIM → 160)<br/>+ ReLU"] --> L2["Linear(160 → 80)<br/>+ ReLU"] --> L3["Linear(80 → 40)<br/>+ ReLU"]
+    end
+
+    subgraph Stage3["3. Output Head"]
+        direction LR
+        L4["Linear(40 → 10)<br/>+ ReLU"] --> L5["Linear(10 → 1)"] --> Out(["Output<br/>Elo)"])
+    end
+
+    Stage1 --> Stage2 --> Stage3
+```
+
+-----
+
+### CNN
+
+
+**Model.** Shaun write here
+
+```mermaid
+flowchart LR
+    Input(["Input: Move IDs x<br/>(B, T)"])
+
+    %% Mask & Embedding
+    Input --> MaskGen["Binary Mask<br/>(x != 0).unsqueeze(1)<br/>(B, 1, T)"]
+    Input --> Embed["Embedding + Transpose<br/>(B, 64, T)"]
+
+    %% Conv Stack
+    subgraph ConvBlock ["1D Conv Stack (3 Layers)"]
+        direction LR
+        Conv["Conv1d(in_ch, 128, k=5)<br/>(B, 128, T)"] --> ActMask["ReLU(h) * mask"] --> Drop["Dropout(0.2)"]
+    end
+
+    Embed --> Conv
+    MaskGen -.->|"Zero padding<br/>every layer"| ActMask
+
+    %% Pooling
+    Drop --> MeanPool["Masked Mean Pool<br/>(B, 128)"]
+    MaskGen -.->|"Valid length"| MeanPool
+    Drop --> MaxPool["Global Max Pool<br/>(B, 128)"]
+
+    %% Head
+    MeanPool --> Concat["Concat [mean, max]<br/>(B, 256)"]
+    MaxPool --> Concat
+
+    subgraph MLPHead ["Prediction Head"]
+        direction LR
+        FC1["Linear(256, 64)<br/>+ ReLU + Dropout"] --> FC2["Linear(64, 1)<br/>(bias = 0)"]
+    end
+
+    Concat --> FC1
+    FC2 --> Output(["Output: z-score<br/>(B, 1)"])
+```
+
+### Training and Validation MAE
+
+Our MLP had issues with the validation MAE not following the training MAE, possible due to overfitting, so we hope to do more fiddling with the learning rate and structure in the future. 
+<p align="center">
+    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/7cd36331-15a5-43f3-a6ce-a040af2a032a" />
+    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/a208bd04-76c9-40ed-88f3-718af24c76e2" />
+    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/2adb2765-bff8-47ca-bc12-2c2071708895" />
+</p>
+
+On the other hand, our CNN performed smoothly and looked much nicer doing so.
+<p align="center">
+    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/65771ea2-d37b-46c4-9a16-772727ecea97" />
+    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/73bf7643-f7dc-49f1-819a-4314faef813b" />
+    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/b4cf6838-0381-49be-8b9e-10ca00a64579" />
+</p>    
+
 
 ## Results
 
-
 ### Baseline
-As our baseline, we took the mean average error (MAE) gathered by comparing any input to the median Elo of our dataset (outputted to baseline_median.csv). In our case, this is preferable to mean squared error due to its interpretability with respect to actual Elo points; a residual of 100 Elo^2 is harder to comprehend than 10 Elo.
+As our baseline, we took the mean average error (MAE) gathered by comparing any input to the median Elo of our dataset (outputted to baseline_median.csv). In our case, this is preferable to mean squared error due to its interpretability with respect to actual Elo points; a residual of 100 $\text{Elo}^2$ is harder to comprehend than 10 Elo.
 
+### Model performance
 
-| train_on | median_elo | val_Classical_MAE | val_Blitz_MAE | test_Classical_MAE | test_Blitz_MAE |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| Classical | 1700.0 | 185.9 | 220.7 | 190.1 | 217.7 |
-| Blitz | 1738.0 | 188.7 | 216.9 | 192.6 | 215.6 |
-| Both | 1718.0 | 186.6 | 218.4 | 190.7 | 216.2 |
-
-### Our model
+Here is our formatted results table.
+| model | setting | test MAE | baseline | test MAE (both unseen) | baseline (both unseen) | n unseen |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| MLP | Both | 157.5 | 188.2 | 166.5 | 200.1 | 279 |
+| CNN | Both | 147.7 | 188.2 | 153.1 | 200.1 | 279 |
+| MLP | Classical | 145.8 | 173.3 | 147.9 | 184.4 | 182 |
+| CNN | Classical | 135.8 | 173.3 | 139.9 | 184.4 | 182 |
+| MLP | Blitz | 171.1 | 201.8 | 201.7 | 225.3 | 97 |
+| CNN | Blitz | 159.8 | 201.8 | 181.7 | 225.3 | 97 |
 
 
 ## Conclusion
 
-
+Our CNN far outperformed our MLP when it came to predicting the Elo of the test set. Both datasets were much stronger with respect to Classical games than Blitz, which was a surprise to us, as we expected the chaos of Blitz to help show players' true colors. An alternative hypothesis might dictate that the Classical game is much more thought out, and thus not subject to the wiles of time-crunched gameplay.
 
 ## Limitations
 
@@ -214,13 +279,12 @@ As our baseline, we took the mean average error (MAE) gathered by comparing any 
 We recommend that this system be used for a larger set of games, as the game-to-game variance in appeared Elo score is strong enough to disrupt a lot of the signal that would be present. This can even be seen in Chess.com's estimated match ratings (where I (1000 Elo) have played poorly enough to get 200 Elo match ratings before). These differences just do not stabilize quickly enough for one game to be especially useful in estiamting actual Elo, but instead may provide some utility at showing how well a player did in a specific game.
 
 2. Data leakage
-The limited pool of players makes it impossible to avoid players appearing in both training/validation/test, so we combat this by testing MAE only on unseen players, as to prevent this bias from coming through.
+The limited pool of players makes it impossible to avoid players appearing in both training/validation/test, so we combat this by testing MAE only on unseen players, as to prevent this bias from coming through. As such, our validation and testing pools are quite limited
 
-
-4. Dependence on opponent skill
+3. Dependence on opponent skill
 The possible move sequences for a player are largely shaped by the inputs of the opponent, where a lower rated player's blunders may lead to obvious moves that wouldn't be needed at a high level. This can be solved by filtering the data by difference in Elo as to prevent gaps too wide from appearing in the data.
 
-5. Our model does not take in move-by-move analysis
+4. Our model does not take in move-by-move analysis
 The results would be stronger if we inputted board state and centipawn analysis (as from Stockfish) alongside our move inputs, but this felt incorrect as it would involve using others' neural networks to supplant our information. The question we were hoping to answer involved taking a singular neural network to guess based on the moves alone.
 
 
@@ -231,6 +295,11 @@ The results would be stronger if we inputted board state and centipawn analysis 
 Though there are no extremely obvious social/ethical implications to a model that guesses Elo, there are some smaller biases and possibilities that could have negative effects. The utility of this model is to run individual games through a model and see how well they grade out, allowing us to go from an over-the-board game to an online match rating. There is definitely the concerns of privacy, where though people may know that LiChess is open source, they may be uncomfortable with their chess data being used to feed a neural network. Additionally, with regards to the actual gameplay, a neural network that is trained on some games might punish players with more creative playstyles that are unseen to the model (the model may not like the incredible sacrifices of Mikhail Tal because it lacks the data to quantify this out-of-the-box thinking). Finally, there is a possibility that our neural network could be used to make accusations of cheating for a player whose scores far outclass their actual Elo. Though there is the positive aspect of upholding social expectations of fair play, there also lies the distinct possibility that any unreliability in this model could lead to false accusations of cheating, which we have seen have broader negative effects on the chess community (rest in peace Daniel Naroditsky).
 
 ## Future work
+
+Some quicker things to fiddle with:
+1. Tweak the learning rates and such in the MLP
+2. Further development of our individual game predictor tool
+3. Find new datasets to expand player base (better training)
 
 Some ideas for future directions of our project:
 1. Work with larger sample of games -> see if accuracy improves
