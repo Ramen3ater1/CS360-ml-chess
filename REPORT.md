@@ -197,7 +197,20 @@ flowchart TD
 ### CNN
 
 
-**Model.** Shaun write here
+**Model.** 
+
+Each move token is embedded into a 64-dimensional vector
+(`padding_idx=0`, so padding maps to zeros). The sequence then passes through three `Conv1d` layers (128 filters, kernel size 5, padding 2, so the length stays 100), each followed by ReLU and dropout (p = 0.2). 
+
+After three layers, each output position sees 13 consecutive half-moves. Because games have different lengths, a mask zeroes every padded position after each layer; otherwise the convolution bias and windows that
+cross the end of the game would leak information about game length. The sequence is then summarized in two ways: 
+
+1. a masked mean over the real moves only (the overall style of the game) 
+2. a max over all positions (whether a pattern appears at least once). 
+
+Padding cannot win the max because ReLU outputs are non-negative and padding is zero. The two 128-dimensional vectors are concatenated (256) and passed to a small head (256 → 64 → 1, ReLU, dropout) that outputs the standardized rating z. 
+
+The output bias is initialized to 0, so training starts at the mean rating. The model has 501,697 parameters, fewer than the MLP's 668,701.
 
 ```mermaid
 flowchart LR
