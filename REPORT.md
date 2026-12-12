@@ -87,7 +87,7 @@ def encode(moves):
 
 ### Training
 
-We did some good fiddling with the configurations of the neural network, as well as the batch size and learning rate. In the end, we settled upon a batch size of 256 and a learning rate of $\eta = 0.0001$. In the end, we had two different configurations, one MLP and one CNN.
+We did some good fiddling with the configurations of the neural network, as well as the batch size and learning rate. In the end, we settled upon a batch size of 256 and a learning rate of $\eta = 0.001$. In the end, we had two different configurations, one MLP and one CNN.
 
 -----
 
@@ -134,11 +134,13 @@ last epoch. We select on the full validation set rather than on games where
 neither player appears in training.
 
 ```
-mae = np.abs(pred - target)[mask].mean()
-history.append(mae)
+mae = np.abs(val_preds - val_targets).mean()
+history.append((train_mae, mae))
+
 if mae < best_mae:
-    best_mae = mae
+    best_mae, best_epoch = mae, epoch + 1
     best_weights = copy.deepcopy(model.state_dict())
+    bad_epochs = 0
 ```
 
 -------
@@ -154,9 +156,12 @@ We train three models with this procedure: one on both time controls, one on
 Classical only, and one on Blitz only. Each keeps its own μ and σ.
 
 ```
-model_both, mu_both, sd_both = EloGuesser(create_model(), train_ds, train_dl, val_dl)
-model_classical, mu_c, sd_c = EloGuesser(create_model(), train_ds_c, train_dl_c, val_dl_c)
-model_blitz, mu_b, sd_b = EloGuesser(create_model(), train_ds_b, train_dl_b, val_dl_b)
+torch.manual_seed(42)
+model_both, mu_both, sd_both, info_mlp_both = EloGuesser(create_model(), train_ds, train_dl, val_dl, name="MLP-Both")
+torch.manual_seed(42)
+model_classical, mu_c, sd_c, info_mlp_classical = EloGuesser(create_model(), train_ds_c, train_dl_c, val_dl_c, name="MLP-Classical")
+torch.manual_seed(42)
+model_blitz, mu_b, sd_b, info_mlp_blitz = EloGuesser(create_model(), train_ds_b, train_dl_b, val_dl_b, name="MLP-Blitz")
 ```
 
 ## Model architecture
