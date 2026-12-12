@@ -9,7 +9,7 @@ Our project was largely motivated by the intriguing structure of chess, where th
 
 ## Division of labor
 
-We worked together to brainstorm the framework of our project and plan out the process and presentation. As for individual work, Shaun completed the data cleaning, splitting, and masking, Amir implemented the foundation for our model from which we built upon (Sam helped with the unseen mask + training on multiple datasets while Shaun helped with data shuffling/standardization), and Sam largely compiled the slideshow and report. Shaun additionally constructed the CNN.
+We worked together to brainstorm the framework of our project and plan out the process and presentation. As for individual work, Shaun completed the data cleaning, splitting, and masking, Amir implemented the foundation for our model from which we built upon (Sam helped with the unseen mask + training on multiple datasets while Shaun helped with data shuffling/standardization), and Sam largely compiled the slideshow and report. Shaun constructed the CNN, Amir worked on a single game guesser, and Sam loaded data, debugged, and worked on validation.
 
 ## Assumptions
 
@@ -162,6 +162,7 @@ torch.manual_seed(42)
 model_classical, mu_c, sd_c, info_mlp_classical = EloGuesser(create_model(), train_ds_c, train_dl_c, val_dl_c, name="MLP-Classical")
 torch.manual_seed(42)
 model_blitz, mu_b, sd_b, info_mlp_blitz = EloGuesser(create_model(), train_ds_b, train_dl_b, val_dl_b, name="MLP-Blitz")
+
 ```
 
 ## Model architecture
@@ -191,7 +192,7 @@ flowchart TD
 
     subgraph Stage3["3. Output Head"]
         direction LR
-        L4["Linear(40 → 10)<br/>+ ReLU"] --> L5["Linear(10 → 1)"] --> Out(["Output<br/>Elo)"])
+        L4["Linear(40 → 10)<br/>+ ReLU"] --> L5["Linear(10 → 1)"] --> Out(["Output<br/>(Elo)"])
     end
 
     Stage1 --> Stage2 --> Stage3
@@ -202,14 +203,8 @@ flowchart TD
 ### CNN
 
 
-**Model.** 
-
-Each move token is embedded into a 64-dimensional vector
-(`padding_idx=0`, so padding maps to zeros). The sequence then passes through three `Conv1d` layers (128 filters, kernel size 5, padding 2, so the length stays 100), each followed by ReLU and dropout (p = 0.2). 
-
-After three layers, each output position sees 13 consecutive half-moves. Because games have different lengths, a mask zeroes every padded position after each layer; otherwise the convolution bias and windows that
-cross the end of the game would leak information about game length. The sequence is then summarized in two ways: 
-
+**Model.**  Each move token is embedded into a 64-dimensional vector
+(`padding_idx=0`, so padding maps to zeros). The sequence then passes through three `Conv1d` layers (128 filters, kernel size 5, padding 2, so the length stays 100), each followed by ReLU and dropout (p = 0.2).  After three layers, each output position sees 13 consecutive half-moves. Because games have different lengths, a mask zeroes every padded position after each layer; otherwise the convolution bias and windows that cross the end of the game would leak information about game length. The sequence is then summarized in two ways: 
 1. a masked mean over the real moves only (the overall style of the game) 
 2. a max over all positions (whether a pattern appears at least once). 
 
@@ -256,16 +251,16 @@ flowchart LR
 
 Our MLP had issues with the validation MAE not following the training MAE, possible due to overfitting, so we hope to do more fiddling with the learning rate and structure in the future. 
 <p align="center">
-    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/7cd36331-15a5-43f3-a6ce-a040af2a032a" />
-    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/a208bd04-76c9-40ed-88f3-718af24c76e2" />
-    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/2adb2765-bff8-47ca-bc12-2c2071708895" />
+    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/40326b10-d4ad-4497-b522-d99c2c6f3626" />
+    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/f7b946ef-9a72-43b5-b387-e43cec9b4543" />
+    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/c476c69a-d857-477b-9bf3-48ab03a83561" />
 </p>
 
 On the other hand, our CNN performed smoothly and looked much nicer doing so.
 <p align="center">
-    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/65771ea2-d37b-46c4-9a16-772727ecea97" />
-    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/73bf7643-f7dc-49f1-819a-4314faef813b" />
-    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/b4cf6838-0381-49be-8b9e-10ca00a64579" />
+    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/23eb3cd3-afdc-4fab-9138-eee7013092ab" />
+    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/85263caf-236e-45ac-ab50-d9a5d2e7c175" />
+    <img width="30%" height="455" alt="image" src="https://github.com/user-attachments/assets/aa3eba26-4a3c-47b3-adca-b67716100d5e" />
 </p>    
 
 
@@ -277,19 +272,20 @@ As our baseline, we took the mean average error (MAE) gathered by comparing any 
 ### Model performance
 
 Here is our formatted results table.
-| model | setting | test MAE | baseline | test MAE (both unseen) | baseline (both unseen) | n unseen |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+
+| **model** | **setting** | **test MAE** | **baseline** | **test MAE (both unseen)** | **baseline (both unseen)** | **n unseen** |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | MLP | Both | 157.5 | 188.2 | 166.5 | 200.1 | 279 |
-| CNN | Both | 147.7 | 188.2 | 153.1 | 200.1 | 279 |
+| CNN | Both | 146.9 | 188.2 | 152.9 | 200.1 | 279 |
 | MLP | Classical | 145.8 | 173.3 | 147.9 | 184.4 | 182 |
-| CNN | Classical | 135.8 | 173.3 | 139.9 | 184.4 | 182 |
+| CNN | Classical | 134.5 | 173.3 | 140.3 | 184.4 | 182 |
 | MLP | Blitz | 171.1 | 201.8 | 201.7 | 225.3 | 97 |
-| CNN | Blitz | 159.8 | 201.8 | 181.7 | 225.3 | 97 |
+| CNN | Blitz | 157.7 | 201.8 | 172.9 | 225.3 | 97 |
 
 
 ## Conclusion
 
-Our CNN far outperformed our MLP when it came to predicting the Elo of the test set. Both datasets were much stronger with respect to Classical games than Blitz, which was a surprise to us, as we expected the chaos of Blitz to help show players' true colors. An alternative hypothesis might dictate that the Classical game is much more thought out, and thus not subject to the wiles of time-crunched gameplay.
+Our CNN far outperformed our MLP when it came to predicting the Elo of the test set, leading by 10+ MAE on each group. Both datasets were much stronger with respect to Classical games than Blitz, which was a surprise to us, as we expected the chaos of Blitz to help show players' true colors. This is in part due to a lower baseline for Classical, meaning there is less spread in the data. An alternative hypothesis might assert that the Classical game is much more thought out, and thus not subject to the wiles of time-crunched gameplay. The biggest improvement from baseline to model was on CNN-Blitz (-44.1 MAE), while the weakest improvement was MLP-Classical (-27.5 MAE). All in all, our results were not as strong as we would have hoped, but there is definitely room for improvement, tweaking the models or possibly adding board state.
 
 ## Limitations
 
@@ -297,7 +293,7 @@ Our CNN far outperformed our MLP when it came to predicting the Elo of the test 
 We recommend that this system be used for a larger set of games, as the game-to-game variance in appeared Elo score is strong enough to disrupt a lot of the signal that would be present. This can even be seen in Chess.com's estimated match ratings (where I (1000 Elo) have played poorly enough to get 200 Elo match ratings before). These differences just do not stabilize quickly enough for one game to be especially useful in estiamting actual Elo, but instead may provide some utility at showing how well a player did in a specific game.
 
 2. Data leakage
-The limited pool of players makes it impossible to avoid players appearing in both training/validation/test, so we combat this by testing MAE only on unseen players, as to prevent this bias from coming through. As such, our validation and testing pools are quite limited
+The limited pool of players makes it impossible to avoid players appearing in both training/validation/test, so we combat this by testing MAE only on unseen players, as to prevent this bias from coming through. As such, our validation and testing pools are quite limited (a place for future development).
 
 3. Dependence on opponent skill
 The possible move sequences for a player are largely shaped by the inputs of the opponent, where a lower rated player's blunders may lead to obvious moves that wouldn't be needed at a high level. This can be solved by filtering the data by difference in Elo as to prevent gaps too wide from appearing in the data.
